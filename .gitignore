@@ -1,0 +1,27 @@
+# 3D Character Binaries & Raw Meshes (never commit character IP or large binaries)
+*.vrm
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.mtl
+*.blend
+*.blend1
+*.blend2
+*.npz
+*.npy
+
+# Local workspaces & secrets
+work/
+workspace/
+.env
+.env.*
+*.pem
+*.key
+
+# Python / Node / OS
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+Thumbs.db

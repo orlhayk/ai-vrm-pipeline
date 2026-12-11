@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI VRM 1.0 Game Motion & Expression Studio</title>
+<style>
+  :root {
+    --panel: rgba(16, 18, 28, 0.82);
+    --border: rgba(255, 255, 255, 0.14);
+    --accent: #ff8ea1;
+    --accent2: #72d6ff;
+    --text: #f3f5fa;
+    --sub: #a9b2c7;
+  }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    color: var(--text);
+    background: #10131f;
+    user-select: none;
+  }
+  body.bg-dark { background: radial-gradient(circle at 50% 35%, #232a44 0%, #10131f 75%); }
+  body.bg-sky  { background: linear-gradient(180deg, #87c5ff 0%, #d8ecff 65%, #e8eef5 100%); }
+  body.bg-gray { background: #e6e7eb; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #ui {
+    position: fixed;
+    left: 14px;
+    top: 14px;
+    width: 310px;
+    max-height: calc(100vh - 28px);
+    overflow-y: auto;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 14px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    transition: opacity .2s, transform .2s;
+  }
+  .hide #ui { opacity: 0; pointer-events: none; transform: translateX(-16px); }
+  #ui h1 {
+    font-size: 14.5px;
+    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #ui h1 span.badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: rgba(255,142,161,0.2);
+    color: var(--accent);
+    border: 1px solid rgba(255,142,161,0.35);
+  }
+  #msg {
+    color: #ffd79a;
+    font-size: 11.5px;
+    min-height: 1.4em;
+    margin-bottom: 8px;
+  }
+  .sec-title {
+    font-size: 11px;
+    color: var(--sub);
+    letter-spacing: .04em;
+    margin: 10px 0 5px;
+    text-transform: uppercase;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .grid.cols3 { grid-template-columns: repeat(3, 1fr); }
+  button {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    cursor: pointer;
+    transition: background .15s, border-color .15s, transform .08s;
+  }
+  button:hover { background: rgba(255,255,255,0.16); }
+  button:active { transform: scale(0.97); }
+  button.active {
+    background: var(--accent);
+    color: #18121a;
+    border-color: var(--accent);
+  }
+  button.play-btn {
+    grid-column: span 2;
+    background: rgba(114,214,255,0.16);
+    border-color: rgba(114,214,255,0.45);
+    color: #cdefff;
+  }
+  button.play-btn.active {
+    background: var(--accent2);
+    color: #0d1a26;
+    border-color: var(--accent2);
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .hint {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--sub);
+    line-height: 1.55;
+  }
+  kbd {
+    display: inline-block;
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 10.5px;
+    color: #fff;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+  }
+
+  #hud {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--text);
+    backdrop-filter: blur(8px);
+    display: none;
+  }
+  #hud.show { display: block; }
+  #hud b { color: var(--accent2); }
+
+  #toggleUi {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    z-index: 10;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    display: none;
+  }
+  .hide #toggleUi { display: block; }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+  "@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3/lib/three-vrm.module.min.js"
+}}
+</script>
+</head>
+<body class="bg-dark">
+<div id="ui">
+  <h1>VRM Motion Studio <span class="badge">VRM 1.0</span></h1>
+  <div id="msg">手持ちの .vrm を画面へドロップ、または下のボタンから開いてください</div>
+  <div style="margin-bottom:8px;display:flex;gap:6px;">
+    <label style="flex:1;display:inline-block;text-align:center;padding:6px 8px;border-radius:8px;background:rgba(114,214,255,0.18);border:1px solid rgba(114,214,255,0.45);color:#dff6ff;cursor:pointer;font-weight:600;font-size:11.5px;">
+      .vrm ファイルを開く
+      <input type="file" id="vrmFileInput" accept=".vrm,.glb" style="display:none">
+    </label>
+  </div>
+
+  <div class="sec-title">ゲームモーション</div>
+  <div class="grid" id="motionBtns">
+    <button data-m="battle" class="active">戦闘待機</button>
+    <button data-m="walk">歩く</button>
+    <button data-m="run">走る（ダッシュ）</button>
+    <button data-m="jump">ジャンプ＆着地</button>
+    <button data-m="attack">3連コンボ攻撃</button>
+    <button data-m="magic">魔法詠唱・発動</button>
+    <button data-m="dodge">ステップ回避</button>
+    <button data-m="victory">勝利ポーズ</button>
+    <button data-m="damage">ガード＆被弾</button>
+    <button data-m="idle">通常待機</button>
+    <button data-m="playable" class="play-btn">ゲーム操作モード（WASD + Space + J/K）</button>
+  </div>
+
+  <div class="sec-title">カメラ</div>
+  <div class="grid cols3" id="camBtns">
+    <button data-c="quarter" class="active">斜め全身</button>
+    <button data-c="front">正面全身</button>
+    <button data-c="side">横（走り確認）</button>
+    <button data-c="upper">上半身</button>
+    <button data-c="face">顔アップ</button>
+    <button id="orbitToggle">自動回転 OFF</button>
+  </div>
+
+  <div class="sec-title">表情 &amp; 背景</div>
+  <div class="grid cols3" id="emoBtns">
+    <button data-e="auto" class="active">自動連動</button>
+    <button data-e="happy">笑顔</button>
+    <button data-e="angry">怒り</button>
+    <button data-e="sad">困り</button>
+    <button data-e="surprised">おどろき</button>
+    <button id="bgBtn">背景: ダーク</button>
+  </div>
+
+  <div class="sec-title">再生スピード</div>
+  <div class="slider-row">
+    <input type="range" id="speed" min="0.2" max="1.6" step="0.05" value="1.0">
+    <span id="speedVal">1.00x</span>
+  </div>
+
+  <div class="hint">
+    ドラッグでカメラ回転 / ホイールでズーム<br>
+    <kbd>H</kbd> UI表示切替　<kbd>1</kbd>〜<kbd>9</kbd> モーション切替
+  </div>
+</div>
+
+<button id="toggleUi">メニューを表示 (H)</button>
+
+<div id="hud">
+  <b>操作モード</b>：
+  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動 ／
+  <kbd>Shift</kbd> ダッシュ ／
+  <kbd>Space</kbd> ジャンプ ／
+  <kbd>J</kbd> 攻撃 ／
+  <kbd>K</kbd> 魔法 ／
+  <kbd>L</kbd> 回避
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+const q = new URLSearchParams(location.search);
+const FILE = q.get('vrm') || '';
+const msg = t => { document.getElementById('msg').textContent = t; };
+
+// ---- Renderer & Scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 0.1, 80);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+// ---- 3-point Lighting (tuned for VRM MToon without blowing out skin highlights)
+const keyLight = new THREE.DirectionalLight(0xfffaf5, Math.PI * 0.68);
+keyLight.position.set(1.2, 2.4, 2.6);
+scene.add(keyLight);
+
+const fillLight = new THREE.HemisphereLight(0xdce8ff, 0x4a3f55, 0.28);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0x99d6ff, 0.35);
+rimLight.position.set(-2.0, 2.0, -2.5);
+scene.add(rimLight);
+
+// ---- Game Floor (Scrolling Grid + Contact Shadow)
+const floorGroup = new THREE.Group();
+scene.add(floorGroup);
+
+const gridSize = 24;
+const gridDiv = 24;
+const grid1 = new THREE.GridHelper(gridSize, gridDiv, 0x5c73a8, 0x2d3756);
+grid1.position.y = 0.001;
+grid1.material.transparent = true;
+grid1.material.opacity = 0.55;
+floorGroup.add(grid1);
+
+// Subtle circular floor disk
+const diskGeo = new THREE.CircleGeometry(10, 48);
+const diskMat = new THREE.MeshBasicMaterial({ color: 0x161c2e, transparent: true, opacity: 0.45 });
+const floorDisk = new THREE.Mesh(diskGeo, diskMat);
+floorDisk.rotation.x = -Math.PI / 2;
+floorGroup.add(floorDisk);
+
+// Soft contact shadow under character
+const shadowCanvas = document.createElement('canvas');
+shadowCanvas.width = 128; shadowCanvas.height = 128;
+const sctx = shadowCanvas.getContext('2d');
+const grad = sctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+grad.addColorStop(0, 'rgba(0,0,0,0.48)');
+grad.addColorStop(0.55, 'rgba(0,0,0,0.22)');
+grad.addColorStop(1, 'rgba(0,0,0,0)');
+sctx.fillStyle = grad; sctx.fillRect(0, 0, 128, 128);
+const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+const shadowMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.95, 0.95),
+  new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+);
+shadowMesh.rotation.x = -Math.PI / 2;
+shadowMesh.position.y = 0.003;
+scene.add(shadowMesh);
+
+// ---- VFX: Light Blade (attached to rightHand during attack) & Slash Arc & Magic Ring
+const bladeGroup = new THREE.Group();
+const hilt = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.018, 0.02, 0.22, 10),
+  new THREE.MeshStandardMaterial({ color: 0x333a4d, metalness: 0.7, roughness: 0.3 })
+);
+hilt.position.y = 0.02;
+const guard = new THREE.Mesh(
+  new THREE.BoxGeometry(0.14, 0.025, 0.04),
+  new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.8, roughness: 0.2 })
+);
+guard.position.y = 0.13;
+const blade = new THREE.Mesh(
+  new THREE.BoxGeometry(0.036, 0.92, 0.014),
+  new THREE.MeshBasicMaterial({ color: 0x8be4ff, transparent: true, opacity: 0.88 })
+);
+blade.position.y = 0.60;
+const bladeGlow = new THREE.Mesh(
+  new THREE.BoxGeometry(0.065, 0.96, 0.026),
+  new THREE.MeshBasicMaterial({ color: 0x56b4ff, transparent: true, opacity: 0.32 })
+);
+bladeGlow.position.y = 0.60;
+bladeGroup.add(hilt, guard, blade, bladeGlow);
+// Orient blade out from palm (rightHand +X is toward wrist, -X is toward fingers in T-pose)
+bladeGroup.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+bladeGroup.position.set(-0.07, -0.02, 0.02);
+bladeGroup.visible = false;
+
+// Slash arc ring (slim, crisp game-style trail)
+const slashGeo = new THREE.RingGeometry(0.68, 0.92, 32, 1, -Math.PI * 0.38, Math.PI * 0.76);
+const slashMat = new THREE.MeshBasicMaterial({
+  color: 0x99f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const slashArc = new THREE.Mesh(slashGeo, slashMat);
+slashArc.position.set(0, 1.02, 0.25);
+scene.add(slashArc);
+
+// Magic circle + floating orbs
+const magicGroup = new THREE.Group();
+magicGroup.visible = false;
+scene.add(magicGroup);
+const ringOuter = new THREE.Mesh(
+  new THREE.RingGeometry(0.78, 0.86, 48),
+  new THREE.MeshBasicMaterial({ color: 0xff9ec7, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
+);
+ringOuter.rotation.x = -Math.PI / 2;
+ringOuter.position.y = 0.015;
+const ringInner = new THREE.Mesh(
+  new THREE.RingGeometry(0.48, 0.53, 6),
+  new THREE.MeshBasicMaterial({ color: 0x99e2ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
+);
+ringInner.rotation.x = -Math.PI / 2;
+ringInner.position.y = 0.018;
+magicGroup.add(ringOuter, ringInner);
+
+const magicOrbs = [];
+for (let i = 0; i < 8; i++) {
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 12, 12),
+    new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffa6d0 : 0x8be9ff, transparent: true, opacity: 0.9 })
+  );
+  magicGroup.add(orb);
+  magicOrbs.push(orb);
+}
+
+// ---- Camera Presets
+const CAMS = {
+  quarter: [[1.65, 1.25, 3.35], [0, 0.88, 0]],
+  front:   [[0.0,  1.15, 3.65], [0, 0.88, 0]],
+  side:    [[3.45, 1.10, 0.45], [0, 0.85, 0]],
+  upper:   [[0.45, 1.32, 1.95], [0, 1.25, 0]],
+  face:    [[0.15, 1.44, 1.15], [0, 1.41, 0]],
+};
+let activeCam = 'quarter';
+let autoOrbit = false;
+function setCam(k) {
+  activeCam = k;
+  const c = CAMS[k] || CAMS.quarter;
+  camera.position.set(c[0][0] + player.x, c[0][1], c[0][2] + player.z);
+  controls.target.set(c[1][0] + player.x, c[1][1], c[1][2] + player.z);
+  controls.update();
+  document.querySelectorAll('#camBtns button[data-c]').forEach(b => b.classList.toggle('active', b.dataset.c === k));
+}
+
+// ---- Player / Playable State
+const player = {
+  x: 0, z: 0, yaw: 0,
+  vy: 0, y: 0, grounded: true,
+  action: null, actionT: 0, actionDur: 0,
+  gridScrollZ: 0
+};
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide');
+  const numMap = { '1':'battle','2':'walk','3':'run','4':'jump','5':'attack','6':'magic','7':'dodge','8':'victory','9':'damage','0':'playable' };
+  if (numMap[e.key] && motion !== 'playable') setMotion(numMap[e.key]);
+  if (motion === 'playable') {
+    if (e.code === 'Space' && player.grounded) { player.vy = 4.6; player.grounded = false; }
+    if (e.code === 'KeyJ' && !player.action) { player.action = 'attack'; player.actionT = 0; player.actionDur = 0.85; }
+    if (e.code === 'KeyK' && !player.action) { player.action = 'magic'; player.actionT = 0; player.actionDur = 1.25; }
+    if (e.code === 'KeyL' && !player.action) { player.action = 'dodge'; player.actionT = 0; player.actionDur = 0.55; }
+  }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ---- Load VRM
+let vrm = null;
+let hipsBaseY = 0.86;
+const brows = [], _hp = new THREE.Vector3(), _hf = new THREE.Vector3(), _hq = new THREE.Quaternion();
+const lookTarget = new THREE.Object3D();
+scene.add(lookTarget);
+lookTarget.position.set(0, 1.4, 3);
+
+const loader = new GLTFLoader();
+loader.register(p => new VRMLoaderPlugin(p));
+
+function loadVrmFromUrl(url, labelName) {
+  if (vrm) {
+    scene.remove(vrm.scene);
+    VRMUtils.deepDispose(vrm.scene);
+    vrm = null;
+    brows.length = 0;
+  }
+  msg('読みこみ中… ' + (labelName || url));
+  loader.load(
+    url,
+    gltf => {
+      vrm = gltf.userData.vrm;
+      VRMUtils.removeUnnecessaryVertices(gltf.scene);
+      vrm.scene.traverse(o => { o.frustumCulled = false; });
+      scene.add(vrm.scene);
+      if (vrm.lookAt) vrm.lookAt.target = lookTarget;
+
+      // Fix #23: Camera-dot-product see-through anime eyebrows over bangs
+      vrm.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        if (ms.some(m => m && m.name && (m.name.includes('まゆ') || m.name.toLowerCase().includes('brow')))) {
+          ms.forEach(m => { m.depthTest = false; m.depthWrite = false; });
+          o.renderOrder = 50;
+          brows.push(o);
+        }
+      });
+
+      const hips = vrm.humanoid.getNormalizedBoneNode('hips');
+      if (hips) hipsBaseY = hips.position.y;
+      const rHand = vrm.humanoid.getNormalizedBoneNode('rightHand');
+      if (rHand) rHand.add(bladeGroup);
+
+      msg('準備完了: ' + (labelName || 'VRM 1.0') + ' — モーションボタンか WASD で操作できます');
+      setCam(q.get('cam') || 'quarter');
+      if (q.get('m')) setMotion(q.get('m'));
+    },
+    p => msg('読みこみ中… ' + (p.total ? Math.round(p.loaded / p.total * 100) + '%' : '')),
+    e => { console.error(e); msg('.vrm をドロップするか「.vrm ファイルを開く」を選んでください'); }
+  );
+}
+
+if (FILE) {
+  loadVrmFromUrl(encodeURI(FILE), FILE);
+}
+
+document.getElementById('vrmFileInput').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  loadVrmFromUrl(URL.createObjectURL(f), f.name);
+});
+addEventListener('dragover', e => { e.preventDefault(); });
+addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  loadVrmFromUrl(URL.createObjectURL(f), f.name);
+});
+
+// ---- UI Controls
+let motion = 'battle';
+let motionT = 0;
+let speed = 1.0;
+let emoMode = 'auto';
+
+function setMotion(m) {
+  motion = m;
+  motionT = 0;
+  document.querySelectorAll('#motionBtns button').forEach(b => b.classList.toggle('active', b.dataset.m === m));
+  document.getElementById('hud').classList.toggle('show', m === 'playable');
+  if (m !== 'playable') {
+    player.x = 0; player.z = 0; player.y = 0; player.vy = 0; player.yaw = 0; player.grounded = true; player.action = null;
+    if (vrm) { vrm.scene.position.set(0, 0, 0); vrm.scene.rotation.set(0, 0, 0); }
+    setCam(activeCam);
+  } else {
+    msg('操作モード：WASD移動 / Shiftダッシュ / Spaceジャンプ / J攻撃 / K魔法 / L回避');
+  }
+}
+
+document.querySelectorAll('#motionBtns button').forEach(b => b.onclick = () => setMotion(b.dataset.m));
+document.querySelectorAll('#camBtns button[data-c]').forEach(b => b.onclick = () => setCam(b.dataset.c));
+document.getElementById('orbitToggle').onclick = e => {
+  autoOrbit = !autoOrbit;
+  e.target.textContent = autoOrbit ? '自動回転 ON' : '自動回転 OFF';
+  e.target.classList.toggle('active', autoOrbit);
+};
+document.querySelectorAll('#emoBtns button[data-e]').forEach(b => b.onclick = () => {
+  emoMode = b.dataset.e;
+  document.querySelectorAll('#emoBtns button[data-e]').forEach(x => x.classList.toggle('active', x.dataset.e === emoMode));
+});
+const BGS = [['bg-dark', '背景: ダーク', 0x2d3756, 0x161c2e], ['bg-sky', '背景: 青空', 0x7ba4d9, 0xd4e5f7], ['bg-gray', '背景: グレー', 0xb8bcc7, 0xd8dadf]];
+let bgi = 0;
+document.getElementById('bgBtn').onclick = e => {
+  bgi = (bgi + 1) % BGS.length;
+  document.body.classList.remove('bg-dark', 'bg-sky', 'bg-gray');
+  document.body.classList.add(BGS[bgi][0]);
+  e.target.textContent = BGS[bgi][1];
+  floorDisk.material.color.setHex(BGS[bgi][3]);
+};
+document.getElementById('speed').oninput = e => {
+  speed = parseFloat(e.target.value);
+  document.getElementById('speedVal').textContent = speed.toFixed(2) + 'x';
+};
+document.getElementById('toggleUi').onclick = () => document.body.classList.remove('hide');
+
+// ---- Procedural Bone Pose Helper
+// VRM 1.0 Normalized Bone:
+//  +X = character's left, +Y = up, +Z = forward
+//  With Euler 'XYZ' (applied Rz -> Ry -> Rx):
+//  - UpperArm lowered: L z=-1.2, R z=+1.2. Then x<0 swings forward, x>0 swings back.
+//  - LowerArm (elbow): L y<0 bends forward, R y>0 bends forward.
+//  - UpperLeg: x<0 lifts leg forward, x>0 swings leg back.
+//  - LowerLeg (knee): x>0 bends knee backward.
+//  - Foot: x>0 points toes down, x<0 lifts toes up.
+const BONE_NAMES = [
+  'hips','spine','chest','upperChest','neck','head',
+  'leftShoulder','leftUpperArm','leftLowerArm','leftHand',
+  'rightShoulder','rightUpperArm','rightLowerArm','rightHand',
+  'leftUpperLeg','leftLowerLeg','leftFoot','leftToes',
+  'rightUpperLeg','rightLowerLeg','rightFoot','rightToes'
+];
+
+function makePose() {
+  const p = { hipsPos: [0, 0, 0], autoEmo: 'neutral', blade: false, slash: 0, magic: 0 };
+  for (const n of BONE_NAMES) p[n] = [0, 0, 0];
+  // Default relaxed standing arms
+  p.leftUpperArm  = [0.05, 0, -1.24];
+  p.rightUpperArm = [0.05, 0,  1.24];
+  p.leftLowerArm  = [0, -0.18, 0];
+  p.rightLowerArm = [0,  0.18, 0];
+  return p;
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function computePose(kind, t) {
+  const p = makePose();
+  const s = Math.sin, c = Math.cos;
+
+  if (kind === 'idle') {
+    const br = s(t * 2.0);
+    const sw = s(t * 0.9);
+    p.hipsPos = [0.015 * sw, -0.008 + 0.006 * br, 0];
+    p.hips = [0, 0.04 * sw, 0.02 * sw];
+    p.spine = [0.02, -0.03 * sw, -0.02 * sw];
+    p.chest = [-0.02 * br, 0, 0];
+    p.head = [0.02 * s(t * 1.1), 0.08 * s(t * 0.65), 0.03 * sw];
+    p.leftUpperArm  = [0.06 + 0.03 * sw, 0, -1.25 - 0.02 * br];
+    p.rightUpperArm = [0.06 - 0.03 * sw, 0,  1.25 + 0.02 * br];
+    p.leftLowerArm  = [0, -0.22, 0];
+    p.rightLowerArm = [0,  0.22, 0];
+    p.leftUpperLeg  = [-0.03, 0, -0.04];
+    p.rightUpperLeg = [0.03, 0, 0.04];
+    p.leftLowerLeg  = [0.06, 0, 0];
+    p.rightLowerLeg = [0.06, 0, 0];
+    p.leftFoot = [-0.03, 0, 0];
+    p.rightFoot = [-0.03, 0, 0];
+    return p;
+  }
+
+  if (kind === 'battle') {
+    // RPG / Action battle ready stance
+    const br = s(t * 3.4);
+    const bounce = s(t * 6.8) * 0.5 + 0.5;
+    p.hipsPos = [0, -0.055 - 0.014 * bounce, 0];
+    p.hips = [0.06, -0.32, 0.03 * br];
+    p.spine = [0.10, 0.14, 0];
+    p.chest = [0.06 - 0.03 * br, 0.12, 0];
+    p.neck = [-0.06, 0.05, 0];
+    p.head = [-0.08, 0.08, -0.03];
+    // Guard / ready arms
+    p.leftShoulder  = [0, 0, 0.08];
+    p.rightShoulder = [0, 0, -0.08];
+    p.leftUpperArm  = [-0.55 - 0.05 * br, -0.25, -0.95];
+    p.leftLowerArm  = [0.15, -1.35 - 0.06 * br, 0];
+    p.rightUpperArm = [-0.35 + 0.05 * br, 0.25, 0.92];
+    p.rightLowerArm = [0.15, 1.15 + 0.06 * br, 0];
+    // Wide athletic stance
+    p.leftUpperLeg  = [-0.42, 0.15, -0.14];
+    p.leftLowerLeg  = [0.58 + 0.04 * bounce, 0, 0];
+    p.leftFoot      = [-0.16, 0, 0.08];
+    p.rightUpperLeg = [0.22, -0.18, 0.14];
+    p.rightLowerLeg = [0.42 + 0.04 * bounce, 0, 0];
+    p.rightFoot     = [-0.36, 0, -0.08];
+    p.autoEmo = 'neutral';
+    return p;
+  }
+
+  if (kind === 'walk') {
+    const w = t * 5.2;
+    const sw = s(w);
+    const cw = c(w);
+    const bob = Math.abs(cw);
+    p.hipsPos = [0.025 * sw, -0.04 + 0.032 * bob, 0];
+    p.hips = [0.04, -0.10 * sw, -0.045 * sw];
+    p.spine = [0.05, 0.08 * sw, 0.035 * sw];
+    p.chest = [0.03, 0.09 * sw, 0.02 * sw];
+    p.head = [-0.04, -0.06 * sw, 0];
+
+    // Legs (opposite phase)
+    const lSwing = sw;
+    const rSwing = -sw;
+    const lKnee = Math.max(0, c(w - 0.4)) * 0.72 + 0.08;
+    const rKnee = Math.max(0, c(w + Math.PI - 0.4)) * 0.72 + 0.08;
+
+    p.leftUpperLeg  = [-0.46 * lSwing - 0.06, 0, -0.03];
+    p.leftLowerLeg  = [lKnee, 0, 0];
+    p.leftFoot      = [0.22 * s(w - 0.8) - 0.08, 0, 0];
+
+    p.rightUpperLeg = [-0.46 * rSwing - 0.06, 0, 0.03];
+    p.rightLowerLeg = [rKnee, 0, 0];
+    p.rightFoot     = [0.22 * s(w + Math.PI - 0.8) - 0.08, 0, 0];
+
+    // Arms (counter-swing)
+    p.leftUpperArm  = [-0.42 * rSwing + 0.04, 0, -1.24];
+    p.leftLowerArm  = [0, -0.35 - 0.25 * Math.max(0, rSwing), 0];
+    p.rightUpperArm = [-0.42 * lSwing + 0.04, 0, 1.24];
+    p.rightLowerArm = [0, 0.35 + 0.25 * Math.max(0, lSwing), 0];
+    return p;
+  }
+
+  if (kind === 'run') {
+    const w = t * 9.8;
+    const sw = s(w);
+    const cw = c(w);
+    const bounce = -c(w * 2);
+    p.hipsPos = [0.02 * sw, -0.075 + 0.065 * bounce, 0];
+    p.hips = [0.22, -0.18 * sw, -0.06 * sw];
+    p.spine = [0.14, 0.14 * sw, 0.04 * sw];
+    p.chest = [0.10, 0.16 * sw, 0.03 * sw];
+    p.neck = [-0.14, -0.06 * sw, 0];
+    p.head = [-0.16, -0.08 * sw, 0];
+
+    // High-energy anime dash legs
+    const lPhase = w;
+    const rPhase = w + Math.PI;
+    p.leftUpperLeg  = [-0.88 * s(lPhase) - 0.14, 0, -0.04];
+    p.leftLowerLeg  = [0.25 + 1.15 * Math.pow(Math.max(0, c(lPhase - 0.55)), 1.3), 0, 0];
+    p.leftFoot      = [0.35 * s(lPhase - 1.1) - 0.10, 0, 0];
+
+    p.rightUpperLeg = [-0.88 * s(rPhase) - 0.14, 0, 0.04];
+    p.rightLowerLeg = [0.25 + 1.15 * Math.pow(Math.max(0, c(rPhase - 0.55)), 1.3), 0, 0];
+    p.rightFoot     = [0.35 * s(rPhase - 1.1) - 0.10, 0, 0];
+
+    // Energetic bent arms
+    p.leftUpperArm  = [-0.88 * s(rPhase) + 0.05, -0.12, -1.12];
+    p.leftLowerArm  = [0, -1.25 - 0.35 * Math.max(0, s(rPhase)), 0];
+    p.rightUpperArm = [-0.88 * s(lPhase) + 0.05, 0.12, 1.12];
+    p.rightLowerArm = [0, 1.25 + 0.35 * Math.max(0, s(lPhase)), 0];
+    p.autoEmo = 'neutral';
+    return p;
+  }
+
+  if (kind === 'jump') {
+    // 1.7s cycle: crouch (0..0.28) -> launch & air (0.28..1.05) -> land cushion (1.05..1.4) -> recover
+    const u = (t % 1.7) / 1.7;
+    let y = 0, crouch = 0, air = 0;
+    if (u < 0.18) {
+      crouch = smooth(0, 0.18, u);
+    } else if (u < 0.65) {
+      const a = (u - 0.18) / 0.47; // 0..1 parabolic arc
+      y = 0.72 * 4 * a * (1 - a);
+      air = s(a * Math.PI);
+      crouch = Math.max(0, 1 - a * 5) * 0.5;
+    } else if (u < 0.84) {
+      const l = (u - 0.65) / 0.19;
+      crouch = s(l * Math.PI) * 1.05;
+    }
+
+    p.hipsPos = [0, -0.22 * crouch + y, 0];
+    p.hips = [0.20 * crouch - 0.08 * air, 0, 0];
+    p.spine = [0.24 * crouch - 0.12 * air, 0, 0];
+    p.chest = [0.14 * crouch - 0.10 * air, 0, 0];
+    p.head = [-0.22 * crouch + 0.08 * air, 0, 0];
+
+    // Legs: crouch symmetrically, in air stylish anime asymmetric knee tuck
+    p.leftUpperLeg  = [-0.72 * crouch - 0.85 * air, 0, -0.08];
+    p.leftLowerLeg  = [1.35 * crouch + 1.30 * air, 0, 0];
+    p.leftFoot      = [-0.45 * crouch + 0.45 * air, 0, 0];
+
+    p.rightUpperLeg = [-0.72 * crouch - 0.25 * air, 0, 0.08];
+    p.rightLowerLeg = [1.35 * crouch + 0.55 * air, 0, 0];
+    p.rightFoot     = [-0.45 * crouch + 0.55 * air, 0, 0];
+
+    // Arms: swing back in crouch, raise up in air
+    p.leftUpperArm  = [0.65 * crouch - 1.55 * air, 0, -1.15 + 0.55 * air];
+    p.leftLowerArm  = [0, -0.55 - 0.45 * air, 0];
+    p.rightUpperArm = [0.65 * crouch - 1.35 * air, 0, 1.15 - 0.45 * air];
+    p.rightLowerArm = [0, 0.55 + 0.45 * air, 0];
+    p.autoEmo = air > 0.35 ? 'happy' : 'neutral';
+    return p;
+  }
+
+  if (kind === 'attack') {
+    // 2.2s 3-hit sword combo!
+    const u = (t % 2.2) / 2.2;
+    p.blade = true;
+    p.autoEmo = 'angry';
+
+    // Hit 1: 0.00 - 0.33 (Diagonal right-to-left slash)
+    // Hit 2: 0.33 - 0.66 (Reverse left-to-right slash)
+    // Hit 3: 0.66 - 1.00 (Jump & overhead finisher)
+    let twist = 0, lean = 0.15, y = -0.06, zStep = 0;
+    let rArm = [-0.4, 0.2, 0.9], rElb = 0.9;
+    let lArm = [-0.4, -0.2, -0.95], lElb = -1.1;
+    let slashAlpha = 0, slashRotZ = 0, slashRotX = 0;
+
+    if (u < 0.33) {
+      const k = u / 0.33;
+      const swing = smooth(0.28, 0.68, k);
+      twist = lerp(-0.75, 0.75, swing);
+      zStep = lerp(-0.08, 0.22, swing);
+      rArm = [lerp(-1.45, -0.25, swing), lerp(-0.4, 0.85, swing), lerp(0.55, 1.05, swing)];
+      rElb = lerp(1.15, 0.35, swing);
+      lArm = [lerp(-0.2, 0.55, swing), -0.2, -1.0];
+      slashAlpha = Math.sin(clamp((k - 0.28) / 0.42, 0, 1) * Math.PI);
+      slashRotX = -0.35; slashRotZ = -0.45;
+    } else if (u < 0.66) {
+      const k = (u - 0.33) / 0.33;
+      const swing = smooth(0.22, 0.65, k);
+      twist = lerp(0.75, -0.82, swing);
+      zStep = lerp(0.22, 0.35, swing);
+      rArm = [lerp(-0.25, -1.15, swing), lerp(0.85, -0.65, swing), lerp(1.05, 0.45, swing)];
+      rElb = lerp(0.35, 0.65, swing);
+      lArm = [lerp(0.55, -0.65, swing), -0.3, -0.85];
+      slashAlpha = Math.sin(clamp((k - 0.22) / 0.44, 0, 1) * Math.PI);
+      slashRotX = 0.25; slashRotZ = 0.55;
+    } else {
+      const k = (u - 0.66) / 0.34;
+      const air = Math.sin(clamp(k / 0.62, 0, 1) * Math.PI);
+      const chop = smooth(0.32, 0.65, k);
+      y = -0.06 + 0.42 * air - 0.14 * smooth(0.58, 0.78, k) * (1 - smooth(0.78, 1.0, k));
+      lean = lerp(-0.15, 0.42, chop);
+      twist = lerp(-0.45, 0.35, chop);
+      zStep = lerp(0.35, 0.0, smooth(0.72, 1.0, k));
+      rArm = [lerp(-2.55, -0.15, chop), lerp(-0.1, 0.35, chop), lerp(0.25, 0.95, chop)];
+      rElb = lerp(0.95, 0.25, chop);
+      lArm = [lerp(-1.8, 0.45, chop), -0.2, -0.85];
+      slashAlpha = Math.sin(clamp((k - 0.32) / 0.35, 0, 1) * Math.PI);
+      slashRotX = Math.PI / 2; slashRotZ = 0;
+    }
+
+    p.hipsPos = [0, y, zStep * 0.45];
+    p.hips = [lean * 0.4, twist * 0.55, 0];
+    p.spine = [lean * 0.35, twist * 0.45, 0];
+    p.chest = [lean * 0.25, twist * 0.4, 0];
+    p.head = [-lean * 0.5, -twist * 0.6, 0];
+
+    p.rightUpperArm = rArm;
+    p.rightLowerArm = [0, rElb, 0];
+    p.leftUpperArm = lArm;
+    p.leftLowerArm = [0, lElb, 0];
+
+    // Dynamic lunge legs
+    p.leftUpperLeg  = [-0.52 - zStep * 0.5, 0.15, -0.14];
+    p.leftLowerLeg  = [0.72 + zStep * 0.4, 0, 0];
+    p.leftFoot      = [-0.20, 0, 0];
+    p.rightUpperLeg = [0.28 + zStep * 0.4, -0.15, 0.14];
+    p.rightLowerLeg = [0.45, 0, 0];
+    p.rightFoot     = [-0.35, 0, 0];
+
+    p.slash = slashAlpha;
+    slashArc.rotation.set(Math.PI / 2 + slashRotX, 0, slashRotZ);
+    return p;
+  }
+
+  if (kind === 'magic') {
+    // 2.6s: float & gather energy -> cast forward!
+    const u = (t % 2.6) / 2.6;
+    const charge = smooth(0.0, 0.55, u) * (1 - smooth(0.62, 0.72, u));
+    const cast = smooth(0.56, 0.68, u) * (1 - smooth(0.84, 1.0, u));
+    const floatY = 0.22 * smooth(0.05, 0.35, u) * (1 - smooth(0.85, 1.0, u)) + 0.035 * s(t * 5.0);
+
+    p.hipsPos = [0, floatY, -0.06 * charge + 0.10 * cast];
+    p.hips = [-0.10 * charge + 0.12 * cast, 0, 0];
+    p.spine = [-0.14 * charge + 0.14 * cast, 0, 0];
+    p.chest = [-0.14 * charge + 0.12 * cast, 0, 0];
+    p.head = [-0.12 * charge + 0.06 * cast, 0, 0.04 * s(t * 2.5)];
+
+    // Charge: hands near chest / raised; Cast: both arms thrust forward!
+    p.leftUpperArm  = [lerp(-0.55, -1.48, cast) - 0.45 * charge, -0.35 * charge, -0.82 - 0.18 * cast];
+    p.leftLowerArm  = [0, lerp(-1.45, -0.18, cast), 0];
+    p.rightUpperArm = [lerp(-0.55, -1.48, cast) - 0.45 * charge,  0.35 * charge,  0.82 + 0.18 * cast];
+    p.rightLowerArm = [0, lerp( 1.45,  0.18, cast), 0];
+
+    // Graceful floating legs
+    p.leftUpperLeg  = [-0.28 - 0.10 * s(t * 3), 0, -0.08];
+    p.leftLowerLeg  = [0.62, 0, 0];
+    p.leftFoot      = [0.45, 0, 0];
+    p.rightUpperLeg = [0.05 + 0.08 * s(t * 3), 0, 0.08];
+    p.rightLowerLeg = [0.32, 0, 0];
+    p.rightFoot     = [0.45, 0, 0];
+
+    p.magic = Math.max(charge, cast);
+    p.autoEmo = cast > 0.3 ? 'surprised' : 'happy';
+    return p;
+  }
+
+  if (kind === 'dodge') {
+    // Quick backstep -> side-step cycle (1.6s)
+    const u = (t % 1.6) / 1.6;
+    let dx = 0, dz = 0, dy = 0, lean = 0.28, roll = 0;
+    if (u < 0.5) {
+      const a = u / 0.5;
+      const hop = s(a * Math.PI);
+      dz = -0.55 * hop;
+      dy = 0.18 * hop - 0.12 * (1 - hop);
+      lean = 0.32;
+    } else {
+      const a = (u - 0.5) / 0.5;
+      const hop = s(a * Math.PI);
+      dx = 0.55 * hop;
+      dy = 0.16 * hop - 0.12 * (1 - hop);
+      roll = -0.22 * hop;
+    }
+    p.hipsPos = [dx, dy - 0.06, dz];
+    p.hips = [lean * 0.5, -roll * 1.2, roll];
+    p.spine = [lean * 0.5, 0, -roll * 0.5];
+    p.head = [-lean * 0.7, 0, 0];
+    p.leftUpperArm  = [-0.65, -0.2, -0.95];
+    p.leftLowerArm  = [0, -1.25, 0];
+    p.rightUpperArm = [0.45, 0.2, 0.95];
+    p.rightLowerArm = [0, 1.05, 0];
+    p.leftUpperLeg  = [-0.65, 0, -0.16];
+    p.leftLowerLeg  = [1.05, 0, 0];
+    p.rightUpperLeg = [0.18, 0, 0.16];
+    p.rightLowerLeg = [0.65, 0, 0];
+    p.autoEmo = 'angry';
+    return p;
+  }
+
+  if (kind === 'victory') {
+    // 2.8s: little spin-jump -> hold celebratory pose with right fist high!
+    const u = (t % 2.8) / 2.8;
+    const spin = smooth(0.05, 0.36, u);
+    const hop = s(clamp((u - 0.05) / 0.31, 0, 1) * Math.PI);
+    const hold = smooth(0.32, 0.45, u) * (1 - smooth(0.90, 1.0, u));
+
+    p.hipsPos = [0, 0.26 * hop - 0.02 * hold, 0];
+    p.hips = [0, spin * Math.PI * 2 + 0.18 * hold, -0.06 * hold];
+    p.spine = [-0.08 * hold, -0.10 * hold, 0.06 * hold];
+    p.chest = [-0.06 * hold, -0.08 * hold, 0.04 * hold];
+    p.head = [-0.05 * hold, -0.08 * hold, 0.12 * hold];
+
+    // Right arm raised high, left hand on hip!
+    p.rightUpperArm = [lerp(-0.4, -2.55, hold), 0, lerp(1.1, 0.28, hold)];
+    p.rightLowerArm = [0, lerp(0.5, 0.25, hold), 0];
+    p.leftUpperArm  = [lerp(-0.2, 0.22, hold), 0, lerp(-1.1, -0.68, hold)];
+    p.leftLowerArm  = [0, lerp(-0.5, -1.55, hold), 0];
+
+    // Cute pose legs
+    p.leftUpperLeg  = [-0.08 * hold, 0.10 * hold, -0.10 * hold];
+    p.leftLowerLeg  = [0.14 * hold + 0.6 * hop, 0, 0];
+    p.rightUpperLeg = [-0.22 * hold, -0.15 * hold, 0.08 * hold];
+    p.rightLowerLeg = [0.35 * hold + 0.3 * hop, 0, 0];
+    p.autoEmo = 'happy';
+    return p;
+  }
+
+  if (kind === 'damage') {
+    // 2.0s: Guard -> Hit knockback -> Recover
+    const u = (t % 2.0) / 2.0;
+    const hit = smooth(0.28, 0.38, u) * (1 - smooth(0.58, 0.85, u));
+    const guard = (1 - smooth(0.26, 0.34, u)) * 0.9;
+
+    p.hipsPos = [0, -0.06 - 0.04 * hit, -0.30 * hit];
+    p.hips = [-0.28 * hit + 0.08 * guard, 0.15 * hit, 0];
+    p.spine = [-0.32 * hit + 0.12 * guard, 0, 0];
+    p.chest = [-0.25 * hit + 0.10 * guard, 0, 0];
+    p.head = [-0.30 * hit, 0.18 * hit, -0.12 * hit];
+
+    // Guard arms cross in front; hit arms flinch open
+    p.leftUpperArm  = [lerp(-0.95, -0.45, hit), -0.35 * guard, -0.85 + 0.35 * hit];
+    p.leftLowerArm  = [0, lerp(-1.75, -0.55, hit), 0];
+    p.rightUpperArm = [lerp(-0.95, -0.35, hit),  0.35 * guard,  0.85 - 0.35 * hit];
+    p.rightLowerArm = [0, lerp( 1.75,  0.45, hit), 0];
+
+    p.leftUpperLeg  = [-0.35 + 0.20 * hit, 0, -0.12];
+    p.leftLowerLeg  = [0.55, 0, 0];
+    p.rightUpperLeg = [0.22 - 0.15 * hit, 0, 0.12];
+    p.rightLowerLeg = [0.45 + 0.25 * hit, 0, 0];
+    p.autoEmo = hit > 0.2 ? 'sad' : 'surprised';
+    return p;
+  }
+
+  return p;
+}
+
+// ---- Animation Loop
+const clock = new THREE.Clock();
+let blinkT = 0, nextBlink = 2.2;
+const EM = ['happy', 'angry', 'sad', 'relaxed', 'surprised'];
+const emW = { happy: 0, angry: 0, sad: 0, relaxed: 0, surprised: 0 };
+
+function animate() {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(clock.getDelta(), 0.05);
+  const dt = rawDt * speed;
+  motionT += dt;
+
+  if (vrm) {
+    let activeMotion = motion;
+    let poseT = motionT;
+
+    // Playable mode physics & movement
+    if (motion === 'playable') {
+      let mx = 0, mz = 0;
+      if (keys.KeyW || keys.ArrowUp)    mz -= 1;
+      if (keys.KeyS || keys.ArrowDown)  mz += 1;
+      if (keys.KeyA || keys.ArrowLeft)  mx -= 1;
+      if (keys.KeyD || keys.ArrowRight) mx += 1;
+      const moving = mx !== 0 || mz !== 0;
+      const running = moving && (keys.ShiftLeft || keys.ShiftRight);
+
+      if (player.action) {
+        player.actionT += dt;
+        activeMotion = player.action;
+        poseT = player.actionT;
+        if (player.action === 'dodge') {
+          player.x -= Math.sin(player.yaw) * 2.6 * dt;
+          player.z -= Math.cos(player.yaw) * 2.6 * dt;
+        }
+        if (player.actionT >= player.actionDur) { player.action = null; }
+      } else {
+        if (moving) {
+          // Move relative to camera horizontal direction
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          camDir.y = 0; camDir.normalize();
+          const camRight = new THREE.Vector3(-camDir.z, 0, camDir.x);
+          const moveVec = new THREE.Vector3()
+            .addScaledVector(camDir, -mz)
+            .addScaledVector(camRight, mx)
+            .normalize();
+          const spd = running ? 4.2 : 1.9;
+          player.x = clamp(player.x + moveVec.x * spd * dt, -8.5, 8.5);
+          player.z = clamp(player.z + moveVec.z * spd * dt, -8.5, 8.5);
+          const targetYaw = Math.atan2(moveVec.x, moveVec.z);
+          let diff = targetYaw - player.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          player.yaw += diff * Math.min(1, dt * 12);
+          activeMotion = running ? 'run' : 'walk';
+        } else {
+          activeMotion = 'battle';
+        }
+      }
+
+      // Gravity
+      if (!player.grounded) {
+        player.vy -= 12.5 * dt;
+        player.y += player.vy * dt;
+        if (player.y <= 0) { player.y = 0; player.vy = 0; player.grounded = true; }
+        if (!player.action) { activeMotion = 'jump'; poseT = 0.65; }
+      }
+
+      vrm.scene.position.set(player.x, player.y, player.z);
+      vrm.scene.rotation.y = player.yaw;
+
+      // Smooth follow camera target
+      controls.target.x += (player.x - controls.target.x) * 0.1;
+      controls.target.z += (player.z - controls.target.z) * 0.1;
+      controls.target.y += (0.95 + player.y * 0.5 - controls.target.y) * 0.1;
+      grid1.position.z = 0;
+    } else {
+      // Scroll grid during walk/run to convey forward motion!
+      if (motion === 'walk') player.gridScrollZ = (player.gridScrollZ + 1.55 * dt) % 1.0;
+      else if (motion === 'run') player.gridScrollZ = (player.gridScrollZ + 4.0 * dt) % 1.0;
+      else player.gridScrollZ *= 0.9;
+      grid1.position.z = -player.gridScrollZ;
+      if (autoOrbit) {
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 2.0;
+      } else {
+        controls.autoRotate = false;
+      }
+    }
+
+    const pose = computePose(activeMotion, poseT);
+    const blend = Math.min(1, rawDt * 14);
+
+    for (const name of BONE_NAMES) {
+      const node = vrm.humanoid.getNormalizedBoneNode(name);
+      if (!node) continue;
+      const target = pose[name];
+      node.rotation.x += (target[0] - node.rotation.x) * blend;
+      node.rotation.y += (target[1] - node.rotation.y) * blend;
+      node.rotation.z += (target[2] - node.rotation.z) * blend;
+    }
+
+    const hips = vrm.humanoid.getNormalizedBoneNode('hips');
+    if (hips) {
+      hips.position.x += (pose.hipsPos[0] - hips.position.x) * blend;
+      hips.position.y += ((hipsBaseY + pose.hipsPos[1]) - hips.position.y) * blend;
+      hips.position.z += (pose.hipsPos[2] - hips.position.z) * blend;
+    }
+
+    // Contact shadow follows character
+    const totalY = Math.max(0, player.y + pose.hipsPos[1]);
+    shadowMesh.position.x = player.x + pose.hipsPos[0];
+    shadowMesh.position.z = player.z + pose.hipsPos[2];
+    const sScale = Math.max(0.45, 1.0 - totalY * 0.55);
+    shadowMesh.scale.set(sScale, sScale, 1);
+
+    // VFX Updates
+    bladeGroup.visible = !!pose.blade;
+    slashMat.opacity = pose.slash * 0.78;
+    slashArc.position.set(player.x, 1.02 + player.y, player.z + 0.32);
+
+    magicGroup.visible = pose.magic > 0.02;
+    if (magicGroup.visible) {
+      magicGroup.position.set(player.x, 0, player.z);
+      ringOuter.rotation.z = motionT * 1.4;
+      ringInner.rotation.z = -motionT * 2.2;
+      ringOuter.material.opacity = pose.magic * 0.85;
+      ringInner.material.opacity = pose.magic * 0.85;
+      magicOrbs.forEach((orb, i) => {
+        const ang = motionT * 3.2 + (i / magicOrbs.length) * Math.PI * 2;
+        const r = 0.55 + 0.25 * Math.sin(motionT * 4 + i);
+        orb.position.set(Math.cos(ang) * r, 0.45 + 0.75 * ((i % 4) / 3) + 0.15 * Math.sin(motionT * 5 + i), Math.sin(ang) * r);
+        orb.material.opacity = pose.magic * 0.9;
+      });
+    }
+
+    // Expressions & Blink
+    const ex = vrm.expressionManager;
+    const targetEmo = emoMode === 'auto' ? pose.autoEmo : emoMode;
+    for (const k of EM) {
+      emW[k] += ((targetEmo === k ? 0.9 : 0) - emW[k]) * Math.min(1, rawDt * 10);
+      ex.setValue(k, emW[k]);
+    }
+    blinkT += rawDt;
+    let b = 0;
+    if (blinkT > nextBlink) {
+      const u = (blinkT - nextBlink) / 0.14;
+      b = u < 1 ? 1 : 0;
+      if (u >= 1) { blinkT = 0; nextBlink = 2.0 + Math.random() * 3.5; }
+    }
+    ex.setValue('blink', emW.happy > 0.45 ? 0 : b);
+
+    // Look slightly toward camera
+    lookTarget.position.copy(camera.position);
+
+    vrm.update(rawDt);
+
+    // 修正23番: まゆは顔が見える向きの時だけ表示
+    if (brows.length) {
+      const hd = vrm.humanoid.getNormalizedBoneNode('head');
+      if (hd) {
+        hd.getWorldPosition(_hp);
+        hd.getWorldQuaternion(_hq);
+        _hf.set(0, 0, 1).applyQuaternion(_hq);
+        const show = _hp.sub(camera.position).normalize().dot(_hf) < -0.25;
+        for (const br of brows) br.visible = show;
+      }
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
