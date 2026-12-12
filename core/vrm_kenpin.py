@@ -18,11 +18,56 @@ def read_glb(path):
             raise SystemExit('赤: glb ではありません')
         n, kind = struct.unpack('<II', f.read(8))
         js = json.loads(f.read(n))
-        binlen = 0
+        bin_bytes = b''
         head = f.read(8)
         if len(head) == 8:
             binlen = struct.unpack('<II', head)[0]
-    return js, binlen
+            bin_bytes = f.read(binlen)
+    return js, bin_bytes
+
+
+def check_mouth_plate_alignment(js, bin_bytes):
+    """5帯口プレート(V_口_ふつう vs V_口_あ〜お)の描画中心Yズレを検査する（PILがある場合のみ）。"""
+    try:
+        import io
+        from PIL import Image
+    except Exception:
+        return None, []
+    mats = js.get('materials', [])
+    texs = js.get('textures', [])
+    imgs = js.get('images', [])
+    bvs = js.get('bufferViews', [])
+    centers = {}
+    for mat in mats:
+        nm = mat.get('name', '')
+        if not nm.startswith('V_口_'):
+            continue
+        ti = ((mat.get('pbrMetallicRoughness') or {}).get('baseColorTexture') or {}).get('index')
+        if ti is None or ti >= len(texs):
+            continue
+        si = texs[ti].get('source')
+        if si is None or si >= len(imgs):
+            continue
+        bvi = imgs[si].get('bufferView')
+        if bvi is None or bvi >= len(bvs):
+            continue
+        bv = bvs[bvi]
+        off = bv.get('byteOffset', 0)
+        raw = bin_bytes[off: off + bv.get('byteLength', 0)]
+        im = Image.open(io.BytesIO(raw)).convert('RGBA')
+        w, h = im.size
+        px = im.load()
+        ys = [y for y in range(h) for x in range(w)
+              if px[x, y][3] > 120 and (px[x, y][1] < 185 or (px[x, y][0] - px[x, y][2]) > 55)
+              and not (px[x, y][0] > 235 and px[x, y][1] > 205 and px[x, y][2] > 195)]
+        if ys:
+            centers[nm] = (sum(ys) / len(ys)) / float(h)
+    if 'V_口_ふつう' not in centers:
+        return None, []
+    base_y = centers['V_口_ふつう']
+    drifts = {k: round((v - base_y) * 100.0, 1) for k, v in centers.items() if k != 'V_口_ふつう'}
+    bad = [f'{k}({d:+.1f}%)' for k, d in drifts.items() if abs(d) > 10.0]
+    return drifts, bad
 
 
 def main():
@@ -30,7 +75,7 @@ def main():
     if not args:
         raise SystemExit(__doc__ or 'usage: vrm_kenpin.py file.vrm')
     path = args[0]
-    js, binlen = read_glb(path)
+    js, bin_bytes = read_glb(path)
     red, yellow, info = [], [], {}
     ext = js.get('extensions', {})
     vrm = ext.get('VRMC_vrm')
@@ -89,6 +134,11 @@ def main():
         yellow.append(f"ファイルが大きい({info['大きさMB']}MB)。配信ソフトや配布先の上限を確かめる")
     if tris > 200000:
         yellow.append(f'面が多い({tris})。重い時は減らす')
+    drifts, bad_mouths = check_mouth_plate_alignment(js, bin_bytes)
+    if drifts is not None:
+        info['口の縦ズレ(%)'] = drifts
+        if bad_mouths:
+            red.append('喋った時に口の位置がズレる口プレートがある(±10%超): ' + ', '.join(bad_mouths))
     if '--json' in sys.argv:
         print(json.dumps({'file': path, 'info': info, 'red': red, 'yellow': yellow}, ensure_ascii=False, indent=1))
     else:
