@@ -551,6 +551,47 @@ document.getElementById('toggleUi').onclick = () => document.body.classList.remo
 //  - UpperLeg: x<0 lifts leg forward, x>0 swings leg back.
 //  - LowerLeg (knee): x>0 bends knee backward.
 //  - Foot: x>0 points toes down, x<0 lifts toes up.
+
+const FINGER_LIST = ['Index', 'Middle', 'Ring', 'Little'];
+const FINGER_JOINTS = ['Proximal', 'Intermediate', 'Distal'];
+function applyFingerPose(vrmObj, grip, blend) {
+  const g = grip !== undefined ? grip : 0.30;
+  for (const side of ['left', 'right']) {
+    const sgn = side === 'left' ? -1 : 1;
+    FINGER_LIST.forEach((fg, fi) => {
+      const cascade = 1.0 + fi * 0.11;
+      const a0 = 0.78 * g * cascade, a1 = 0.94 * g * cascade, a2 = 0.62 * g * cascade;
+      const angs = [a0, a1, a2];
+      FINGER_JOINTS.forEach((jt, ji) => {
+        const nd = vrmObj.humanoid.getNormalizedBoneNode(side + fg + jt);
+        if (!nd) return;
+        const spread = ji === 0 ? (fi - 1.3) * 0.035 * sgn * (1.0 - 0.5 * Math.min(1, g)) : 0;
+        nd.rotation.x += (0 - nd.rotation.x) * blend;
+        nd.rotation.y += (spread - nd.rotation.y) * blend;
+        nd.rotation.z += (sgn * angs[ji] - nd.rotation.z) * blend;
+      });
+    });
+    const tm = vrmObj.humanoid.getNormalizedBoneNode(side + 'ThumbMetacarpal');
+    const tp = vrmObj.humanoid.getNormalizedBoneNode(side + 'ThumbProximal');
+    const td = vrmObj.humanoid.getNormalizedBoneNode(side + 'ThumbDistal');
+    if (tm) {
+      tm.rotation.x += (0.20 * g - tm.rotation.x) * blend;
+      tm.rotation.y += (-sgn * 0.44 * g - tm.rotation.y) * blend;
+      tm.rotation.z += (sgn * 0.24 * g - tm.rotation.z) * blend;
+    }
+    if (tp) {
+      tp.rotation.x += (0.12 * g - tp.rotation.x) * blend;
+      tp.rotation.y += (-sgn * 0.38 * g - tp.rotation.y) * blend;
+      tp.rotation.z += (sgn * 0.20 * g - tp.rotation.z) * blend;
+    }
+    if (td) {
+      td.rotation.x += (0.06 * g - td.rotation.x) * blend;
+      td.rotation.y += (-sgn * 0.32 * g - td.rotation.y) * blend;
+      td.rotation.z += (sgn * 0.14 * g - td.rotation.z) * blend;
+    }
+  }
+}
+
 const BONE_NAMES = [
   'hips','spine','chest','upperChest','neck','head',
   'leftShoulder','leftUpperArm','leftLowerArm','leftHand',
@@ -560,7 +601,7 @@ const BONE_NAMES = [
 ];
 
 function makePose() {
-  const p = { hipsPos: [0, 0, 0], autoEmo: 'neutral', blade: false, slash: 0, magic: 0 };
+  const p = { hipsPos: [0, 0, 0], autoEmo: 'neutral', fingerGrip: 0.30, blade: false, slash: 0, magic: 0 };
   for (const n of BONE_NAMES) p[n] = [0, 0, 0];
   // Default relaxed standing arms
   p.leftUpperArm  = [0.05, 0, -1.24];
@@ -600,6 +641,7 @@ function computePose(kind, t) {
   }
 
   if (kind === 'battle') {
+    p.fingerGrip = 0.88;
     // RPG / Action battle ready stance
     const br = s(t * 3.4);
     const bounce = s(t * 6.8) * 0.5 + 0.5;
@@ -628,6 +670,7 @@ function computePose(kind, t) {
   }
 
   if (kind === 'walk') {
+    p.fingerGrip = 0.36;
     const w = t * 5.2;
     const sw = s(w);
     const cw = c(w);
@@ -683,11 +726,17 @@ function computePose(kind, t) {
     p.rightLowerLeg = [0.25 + 1.15 * Math.pow(Math.max(0, c(rPhase - 0.55)), 1.3), 0, 0];
     p.rightFoot     = [0.35 * s(rPhase - 1.1) - 0.10, 0, 0];
 
-    // Energetic bent arms
-    p.leftUpperArm  = [-0.88 * s(rPhase) + 0.05, -0.12, -1.12];
-    p.leftLowerArm  = [0, -1.25 - 0.35 * Math.max(0, s(rPhase)), 0];
-    p.rightUpperArm = [-0.88 * s(lPhase) + 0.05, 0.12, 1.12];
-    p.rightLowerArm = [0, 1.25 + 0.35 * Math.max(0, s(lPhase)), 0];
+    // Realistic game-style athletic arms (front swing tucks & bends ~100deg, backswing extends naturally ~55deg, thumb-up forearm)
+    const lFwd = s(rPhase), rFwd = s(lPhase);
+    p.leftShoulder  = [0, -0.07 * lFwd, 0.04];
+    p.rightShoulder = [0,  0.07 * rFwd, -0.04];
+    p.leftUpperArm  = [-0.78 * lFwd + 0.10, -0.10 - 0.08 * Math.max(0, lFwd), -1.18];
+    p.leftLowerArm  = [-0.32, -1.10 - 0.42 * Math.max(0, lFwd) + 0.32 * Math.max(0, -lFwd), 0];
+    p.leftHand      = [0.05, -0.06, -0.10];
+    p.rightUpperArm = [-0.78 * rFwd + 0.10,  0.10 + 0.08 * Math.max(0, rFwd),  1.18];
+    p.rightLowerArm = [ 0.32,  1.10 + 0.42 * Math.max(0, rFwd) - 0.32 * Math.max(0, -rFwd), 0];
+    p.rightHand     = [0.05,  0.06,  0.10];
+    p.fingerGrip    = 0.96;
     p.autoEmo = 'neutral';
     return p;
   }
@@ -733,6 +782,7 @@ function computePose(kind, t) {
   }
 
   if (kind === 'attack') {
+    p.fingerGrip = 1.05;
     // 2.2s 3-hit sword combo!
     const u = (t % 2.2) / 2.2;
     p.blade = true;
@@ -838,6 +888,7 @@ function computePose(kind, t) {
   }
 
   if (kind === 'dodge') {
+    p.fingerGrip = 0.85;
     // Quick backstep -> side-step cycle (1.6s)
     const u = (t % 1.6) / 1.6;
     let dx = 0, dz = 0, dy = 0, lean = 0.28, roll = 0;
@@ -894,7 +945,7 @@ function computePose(kind, t) {
     p.leftLowerLeg  = [0.14 * hold + 0.6 * hop, 0, 0];
     p.rightUpperLeg = [-0.22 * hold, -0.15 * hold, 0.08 * hold];
     p.rightLowerLeg = [0.35 * hold + 0.3 * hop, 0, 0];
-    p.autoEmo = 'happy';
+    p.autoEmo = 'neutral';
     return p;
   }
 
@@ -1028,6 +1079,7 @@ function animate() {
       node.rotation.y += (target[1] - node.rotation.y) * blend;
       node.rotation.z += (target[2] - node.rotation.z) * blend;
     }
+    applyFingerPose(vrm, pose.fingerGrip, blend);
 
     const hips = vrm.humanoid.getNormalizedBoneNode('hips');
     if (hips) {
